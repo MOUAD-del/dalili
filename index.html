@@ -290,7 +290,28 @@ const list=document.getElementById("list"), log=document.getElementById("log");
 function add(cls,html){const d=document.createElement("div");d.className="msg "+cls;d.innerHTML=html;list.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /* ---------- Agent IA (Gemini + outils) ---------- */
-const MODELS=["gemini-3.8-flash","gemini-3.7-flash","gemini-flash-latest","gemini-3.6-flash"];
+const MODELS=["gemini-3.8-flash","gemini-3.7-flash","gemini-flash-latest","gemini-3.6-flash","gemini-3.5-flash","gemini-2.5-flash"];
+let goodModels=null;
+function errDz(e){const m=String(e&&e.message||""),s=e&&e.status;
+  if(/Failed to fetch|Load failed|NetworkError|network/i.test(m)&&!s) return "ما كاينش اتصال بالإنترنت، ولا المتصفح منع الطلب";
+  if(/API key not valid|API_KEY_INVALID|invalid api key/i.test(m)) return "المفتاح ديال Gemini غالط. نسخو من جديد ودخلو";
+  if(s===403) return "المفتاح ما عندوش الحق يستعمل Gemini (مفتاح مقيد ولا الخدمة ما مفعلاش)";
+  if(s===429||/quota|exhausted|rate/i.test(m)) return "سالا الاستعمال المجاني ديال هاد المفتاح دابا. تسنى دقيقة ولا بدل المفتاح";
+  if(s===404) return "حتى موديل ما متاح لهاد المفتاح";
+  if(s>=500) return "Gemini عندو مشكل دابا، عاود من بعد شوية";
+  if(s===400) return "Gemini رفض الطلب: "+m.slice(0,120);
+  return m||"خطأ غير معروف";}
+async function discoverModels(key){
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{headers:{"x-goog-api-key":key}});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error&&j.error.message||("HTTP "+r.status));e.status=r.status;throw e}
+  const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>String(m.name).replace(/^models\//,""));
+  const pref=MODELS.filter(m=>names.includes(m));
+  const rest=names.filter(n=>/flash/.test(n)&&!/(tts|image|live|audio|lite|transcribe|omni|embed|preview|exp)/.test(n)&&!pref.includes(n)).sort().reverse();
+  const list=[...pref,...rest].slice(0,5);
+  if(!list.length){const e=new Error("no model");e.status=404;throw e}
+  return list;
+}
 let apiKey=""; try{apiKey=localStorage.getItem("dalili_key")||""}catch(e){}
 const history=[];
 let sample=null, tts=null, dict=null, dictOn=false, dictBuf="";
@@ -393,7 +414,7 @@ async function runAgent(userParts,onStep){
       let content;
       if(!model){
         let err;
-        for(const m of MODELS){try{content=await callModel(m);model=m;break}catch(e){err=e;if(![404,429,500,503].includes(e.status))throw e}}
+        for(const m of (goodModels&&goodModels.length?goodModels:MODELS)){try{content=await callModel(m);model=m;break}catch(e){err=e;if(![404,429,500,503].includes(e.status))throw e}}
         if(!content) throw err||new Error("Gemini indisponible");
       } else content=await callModel(model);
       content.role="model"; history.push(content);
@@ -506,7 +527,7 @@ function ask(text,mode){
   const local=()=>{t.innerHTML=answer(text);const q=norm(text);const p=findProc(q)||(findIntent(q)&&last);const it=findIntent(q);logQ({...meta,agent:false,proc:p?p.id:null,intent:it?it.id:"all",answered:!!p});log.scrollTop=log.scrollHeight};
   if(!apiKey&&!sample){ setTimeout(local, slow?380:0); return; }
   agentTurn([{text}],t,meta).catch(err=>{
-    t.innerHTML=`<p class="tag">ما قدرتش نتصل بالوكيل الذكي (${esc(err.message)}). هادا جواب من القاعدة المحلية:</p>`;const d=document.createElement("div");t.appendChild(d);
+    t.innerHTML=`<p class="tag">⚠️ الوكيل الذكي ما خدمش: ${esc(errDz(err))}. هادا جواب من القاعدة المحلية:</p>`;const d=document.createElement("div");t.appendChild(d);
     d.innerHTML=answer(text);logQ({...meta,agent:false,proc:(findProc(norm(text))||{}).id||null,answered:!!findProc(norm(text))});
   }).finally(()=>{log.scrollTop=log.scrollHeight});
 }
@@ -514,7 +535,7 @@ function needAgent(what){add("bot",`<p class="say">${what} خاصها الوكي
 function askMedia(parts,bubble,mode,label){
   add("user",bubble);
   const t=add("bot",`<span class="typing">كنقلب…</span>`);
-  agentTurn(parts,t,{q:label,mode}).catch(err=>{t.innerHTML=`<p class="tag">ما قدرتش نتصل بالوكيل الذكي (${esc(err.message)}). عاود جرب، ولا كتب السؤال ديالك.</p>`;logQ({q:label,mode,agent:true,proc:null,answered:false})}).finally(()=>{log.scrollTop=log.scrollHeight});
+  agentTurn(parts,t,{q:label,mode}).catch(err=>{t.innerHTML=`<p class="tag">⚠️ الوكيل الذكي ما خدمش: ${esc(errDz(err))}. عاود جرب، ولا كتب السؤال ديالك.</p>`;logQ({q:label,mode,agent:true,proc:null,answered:false})}).finally(()=>{log.scrollTop=log.scrollHeight});
 }
 const toB64=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(String(f.result).split(",")[1]);f.readAsDataURL(blob)});
 
@@ -537,15 +558,25 @@ micBtn.addEventListener("click",async()=>{
     return;
   }
   if(rec&&rec.state==="recording"){rec.stop();return}
-  if(!apiKey||sample){
-    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SR) return kbdMic();
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(SR&&!srFailed){
     try{
-      const r=new SR();r.lang="ar-MA";r.interimResults=false;micBtn.classList.add("rec");let got=false;
-      r.onresult=ev=>{got=true;const tx=ev.results[0][0].transcript;ask(tx,"voice")};r.onend=()=>micBtn.classList.remove("rec");r.onerror=()=>{micBtn.classList.remove("rec");if(!got)kbdMic()};r.start();
-    }catch(e){micBtn.classList.remove("rec");kbdMic()}
+      const r=new SR();r.lang="ar-MA";r.interimResults=false;r.maxAlternatives=1;let got=false;
+      micBtn.classList.add("rec");micBtn.textContent="⏹";
+      r.onresult=ev=>{got=true;const tx=ev.results[0][0].transcript;ask(tx,"voice")};
+      r.onend=()=>{micBtn.classList.remove("rec");micBtn.textContent="🎤"};
+      r.onerror=ev=>{micBtn.classList.remove("rec");micBtn.textContent="🎤";if(got)return;const c=ev.error;
+        if(c==="not-allowed"||c==="service-not-allowed") return micHelp("perm");
+        if(c==="audio-capture") return micHelp("nomic");
+        if(c==="no-speech"||c==="aborted") return add("bot",`<p class="say">ما سمعت والو. ضغط 🎤 وهضر مباشرة من بعد.</p>`);
+        srFailed=true;
+        if(apiKey&&!sample) add("bot",`<p class="say">التعرف على الصوت فالمتصفح ما خدمش (${esc(c)}). ضغط 🎤 مرة أخرى، وغادي نسجل الصوت ونصيفطو لـ Gemini.</p>`);
+        else micHelp("other",c);};
+      r.start();
+    }catch(e){micBtn.classList.remove("rec");micBtn.textContent="🎤";srFailed=true;if(!(apiKey&&!sample))micHelp("other",e&&e.name)}
     return;
   }
+  if(!apiKey||sample) return micHelp("other","no-recognition");
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     const mt=["audio/webm","audio/mp4","audio/ogg"].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||"";
@@ -557,7 +588,7 @@ micBtn.addEventListener("click",async()=>{
       askMedia([{inlineData:{mimeType:mime,data}},{text:"(رسالة صوتية من المواطن)"}],`<div>🎤 رسالة صوتية · ${secs} ث</div><audio controls src="${URL.createObjectURL(blob)}" style="max-width:220px;height:36px"></audio>`,"voice","🎤 رسالة صوتية");
     };
     rec.start(); micBtn.classList.add("rec"); micBtn.textContent="⏹"; recTimer=setTimeout(()=>rec.state==="recording"&&rec.stop(),30000);
-  }catch(e){add("bot",`<p class="say">ما قدرتش نوصل للميكروفون. سمح للمتصفح يستعمل الميكروفون (من إعدادات المتصفح) وعاود، ولا استعمل 🎤 ديال الكلافيي.</p>`)}
+  }catch(e){const n=e&&e.name;micHelp(n==="NotAllowedError"||n==="SecurityError"?"perm":n==="NotFoundError"||n==="NotReadableError"?"nomic":"other",n)}
 });
 
 /* ---------- Tableau de bord administration ---------- */
@@ -604,6 +635,16 @@ function showCard(id){
 
 const aiBtn=document.getElementById("aiBtn"), panel=document.getElementById("panel"), keyIn=document.getElementById("key");
 function syncAi(){aiBtn.textContent=sample?"وكيل IA (Claude) مفعل":apiKey?"وكيل IA (Gemini) مفعل":"تفعيل الوكيل IA";aiBtn.classList.toggle("on",!!(sample||apiKey))}
+let srFailed=false;
+function micHelp(kind,code){
+  const msg=kind==="perm"
+    ?`المتصفح مسدود على الميكروفون. باش تحلو:<br>1. ضغط على الأيقونة اللي على اليسار ديال العنوان (فوق) ← <b>Microphone</b> ← <b>Autoriser</b>، وعاود حمّل الصفحة.<br>2. فـ Windows: Paramètres ← Confidentialité ← <b>Microphone</b> ← شعل الوصول للتطبيقات وللتطبيقات ديال المكتب.`
+    :kind==="nomic"
+    ?`ما لقيتش ميكروفون خدام فهاد الجهاز، ولا شي برنامج آخر خدام بيه (Zoom, Teams…). سد داك البرنامج، ولا ركب كيت فيه ميكروفون.`
+    :`الميكروفون ما خدمش فهاد المتصفح${code?` (${esc(code)})`:""}. جرب Google Chrome، ولا كتب السؤال.`;
+  add("bot",`<p class="say">🎤 ${msg}</p><p class="tag">ولا كتب السؤال ديالك، القاعدة المحلية خدامة ديما.</p>`);
+  document.getElementById("q").focus();
+}
 function kbdMic(){const i=document.getElementById("q");i.focus();add("bot",`<p class="say">الميكروفون ديال الصفحة ما خدامش فهاد الجهاز. ضغط على 🎤 ديال الكلافيي ديال التيليفون، هضر، ومن بعد ضغط «صيفط».</p>`)}
 if(window.claude&&window.claude.use){
   window.claude.use("sample").then(s=>{sample=s;syncAi()}).catch(()=>{});
@@ -615,7 +656,23 @@ if(window.claude&&window.claude.use){
   }).catch(()=>{});
 }
 aiBtn.addEventListener("click",()=>{panel.hidden=!panel.hidden;aiBtn.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden){keyIn.value=apiKey;keyIn.focus()}});
-document.getElementById("saveKey").addEventListener("click",()=>{apiKey=keyIn.value.trim();try{localStorage.setItem("dalili_key",apiKey)}catch(e){}panel.hidden=true;syncAi();add("bot",`<p class="say">${apiKey?"تفعل الوكيل الذكي (Gemini). دابا تقدر توصف ليا الحالة ديالك بكلامك، مثلا: «ضاعت ليا لاكارط وبغيت نخدم».":"ما دخلتي حتى مفتاح."}</p>`)});
+document.getElementById("saveKey").addEventListener("click",async()=>{
+  const k=keyIn.value.trim().replace(/\s+/g,"");
+  if(!k){add("bot",`<p class="say">ما دخلتي حتى مفتاح.</p>`);return}
+  panel.hidden=true;
+  const t=add("bot",`<span class="typing">كنجرب المفتاح…</span>`);
+  try{
+    goodModels=await discoverModels(k);
+    apiKey=k;try{localStorage.setItem("dalili_key",k)}catch(e){}syncAi();
+    t.innerHTML=`<p class="say">✅ المفتاح خدام، وتفعل الوكيل الذكي (${esc(goodModels[0])}). دابا تقدر توصف ليا الحالة ديالك بكلامك، مثلا: «ضاعت ليا لاكارط وبغيت نخدم».</p>`;
+  }catch(e){
+    const bad=e&&(e.status===400||e.status===401||e.status===403);
+    if(!bad){apiKey=k;try{localStorage.setItem("dalili_key",k)}catch(x){}syncAi()}
+    t.innerHTML=`<p class="say">❌ ${esc(errDz(e))}.${bad?" ما حفظتش هاد المفتاح، ودليلي باقي خدام بالقاعدة المحلية.":" حفظت المفتاح، وغادي نعاود نجرب ملي تسول."}</p>`;
+  }
+  log.scrollTop=log.scrollHeight;
+});
+if(apiKey&&!sample) discoverModels(apiKey).then(l=>{goodModels=l}).catch(()=>{});
 document.getElementById("delKey").addEventListener("click",()=>{apiKey="";keyIn.value="";try{localStorage.removeItem("dalili_key")}catch(e){}panel.hidden=true;syncAi();add("bot",`<p class="say">تحيد المفتاح. رجعت للقاعدة المحلية.</p>`)});
 syncAi();
 document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();const i=document.getElementById("q");ask(i.value);i.value=""});
