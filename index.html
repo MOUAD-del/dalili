@@ -198,6 +198,29 @@ body{background:var(--bg)}
   .msg{animation:arrive .22s ease-out both}
   @keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 }
+/* ===== Design v3: welcome screen ===== */
+.hero{display:flex;flex-direction:column;gap:18px;padding-block:6px 4px}
+.hero-head{position:relative;padding:22px 20px 20px;border-radius:20px;background:var(--deep);color:#fff;overflow:hidden}
+.hero-head::after{content:"";position:absolute;inset-inline-end:-36px;top:50%;transform:translateY(-50%) rotate(12deg);width:170px;height:170px;opacity:.09;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23E2B85A'%3E%3Crect x='9' y='9' width='30' height='30'/%3E%3Crect x='9' y='9' width='30' height='30' transform='rotate(45 24 24)'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+.hero-head h2{position:relative;margin:0 0 6px;font-family:var(--f-display);font-weight:600;font-size:clamp(26px,6.5vw,38px);line-height:1.25;text-wrap:balance}
+.hero-head p{position:relative;margin:0;font-size:15.5px;opacity:.88;max-width:46ch}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mode{font:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px 12px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:border-color .15s,transform .15s}
+.mode span{font-size:26px;line-height:1.2}
+.mode b{font-size:16px}
+.mode small{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.4}
+.mode:hover{border-color:var(--accent);transform:translateY(-1px)}
+.mode:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tiles-h{margin:4px 2px -6px;font-size:15px;font-weight:600;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:640px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.chip.tile{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"i n" "i p";align-items:center;column-gap:10px;row-gap:2px;
+  text-align:start;border-radius:14px;padding:12px;background:var(--paper);border:1px solid var(--line);min-height:76px}
+.chip.tile .ti{grid-area:i;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:var(--accent-soft)}
+.chip.tile .tn{grid-area:n;font-weight:600;font-size:14.5px;line-height:1.35;color:var(--ink)}
+.chip.tile .tp{grid-area:p;font-size:12.5px;font-weight:600;color:var(--stamp)}
+.chip.tile:hover{border-color:var(--accent);background:var(--surface)}
 </style>
 
 <div class="app" dir="rtl" lang="ar">
@@ -841,7 +864,22 @@ syncAi();
 document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();const i=document.getElementById("q");ask(i.value);i.value=""});
 list.addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b) return; const q=b.dataset.q; if(q.startsWith("@card:")) showCard(q.slice(6)); else ask(q)});
 
-add("bot",`<p class="say">مرحبا! أنا دليلي. سولني بالدارجة ولا بالعربية ولا بالفرنسية على الوثائق، فين تمشي، الثمن والمدة ديال الإجراءات الإدارية.</p>`+procChips());
-add("user","شنو خاصني باش نجدد لاكارط؟");
-add("bot",answer("شنو خاصني باش نجدد لاكارط؟"));
+const ICON={birth:"👶",res:"🏠",legal:"✍️",copie:"📄",cnie:"🪪",casier:"⚖️",vie:"🧓",permit:"🏗️"};
+function hero(){
+  const tiles=P.map(p=>`<button type="button" class="chip tile" data-q="@card:${p.id}"><span class="ti">${ICON[p.id]||"📁"}</span><span class="tn">${esc(p.name)}</span><span class="tp">${esc(p.stamp)}</span></button>`).join("");
+  const d=document.createElement("div"); d.className="hero";
+  d.innerHTML=`<div class="hero-head"><h2>شنو الوثيقة اللي خاصاك اليوم؟</h2>
+    <p>سولني بالدارجة، بالعربية ولا بالفرنسية. نقول ليك الأوراق، فين تمشي، الثمن والمدة.</p></div>
+    <div class="modes">
+      <button type="button" class="mode" data-act="mic"><span>🎤</span><b>هضر</b><small>قول السؤال ديالك</small></button>
+      <button type="button" class="mode" data-act="photo"><span>📷</span><b>صوّر وثيقة</b><small>نشرح ليك شنو فيها</small></button>
+      <button type="button" class="mode" data-act="type"><span>⌨️</span><b>كتب</b><small>بالكلمات ديالك</small></button>
+    </div>
+    <h3 class="tiles-h">الإجراءات اللي كنعرف</h3>
+    <div class="tiles">${tiles}</div>`;
+  d.addEventListener("click",e=>{const m=e.target.closest(".mode");if(!m)return;
+    if(m.dataset.act==="mic") micBtn.click(); else if(m.dataset.act==="photo") document.getElementById("photo").click(); else document.getElementById("q").focus();});
+  list.appendChild(d);
+}
+hero();
 </script>
