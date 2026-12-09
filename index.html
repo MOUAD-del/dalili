@@ -120,12 +120,90 @@ a{color:var(--accent);font-weight:500}
 .unans{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px;font-size:14.5px}
 .demo-note{font-size:13px;color:var(--stamp)}
 .empty{color:var(--muted);font-size:14.5px;margin:0}
+/* ===== Design v2: official counter — deep green, brass khatam seal, zellige band, stamped receipts ===== */
+:root{
+  --bg:#EEF3F0; --surface:#FFFFFF; --ink:#11241E; --muted:#4A5D56; --line:#CFDCD5;
+  --accent:#0E6B4F; --accent-ink:#FFFFFF; --accent-soft:#E1EEE8; --stamp:#B3261E;
+  --deep:#073A2C; --brass:#C99A2E; --paper:#FBFDFC; --user:#0E6B4F;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#08130F; --surface:#10201A; --ink:#EAF4EF; --muted:#A9BDB5; --line:#24382F;
+  --accent:#43D39E; --accent-ink:#04150E; --accent-soft:#163329; --stamp:#FF8A80;
+  --deep:#04140F; --brass:#E2B85A; --paper:#0D1B16; --user:#1F7A5C}}
+body{background:var(--bg)}
+.top{position:relative;background:var(--deep);color:#fff;overflow:hidden;box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.top::before{content:"";position:absolute;inset:0;opacity:.16;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg fill='none' stroke='%23E2B85A' stroke-width='1.2'%3E%3Crect x='12' y='12' width='20' height='20'/%3E%3Crect x='12' y='12' width='20' height='20' transform='rotate(45 22 22)'/%3E%3Ccircle cx='22' cy='22' r='4'/%3E%3Cpath d='M0 22h4M40 22h4M22 0v4M22 40v4'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-image:linear-gradient(to left,#000 0%,rgba(0,0,0,.55) 45%,transparent 85%);mask-image:linear-gradient(to left,#000 0%,rgba(0,0,0,.55) 45%,transparent 85%)}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--brass)}
+.top .inner{position:relative;padding-block:16px 18px;padding-top:calc(16px + env(safe-area-inset-top,0px));gap:14px}
+.seal{position:relative;width:56px;height:56px;background:none;display:grid;place-items:center;flex:none}
+.seal svg{position:absolute;inset:0;width:100%;height:100%}
+.seal svg rect{fill:var(--brass)}
+.seal b{position:relative;font-family:var(--f-display);font-size:25px;font-weight:600;color:var(--deep);line-height:1;margin-top:2px}
+.brand{min-width:0}
+.top h1{font-size:32px;letter-spacing:0;color:#fff}
+.top p{font-size:14.5px;opacity:.9;color:#fff}
+.top p.team{font-size:12.5px;color:var(--brass);opacity:1;margin-top:1px}
+.ai-btn{border-color:rgba(255,255,255,.55);color:#fff;font-size:13.5px;padding:7px 13px}
+.ai-btn.on{background:var(--brass);border-color:var(--brass);color:var(--deep)}
+.top-btn{border-color:rgba(255,255,255,.4);color:#fff;background:rgba(255,255,255,.06)}
+.ai-btn:focus-visible,.top-btn:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+@media (max-width:480px){
+  .top .inner{flex-wrap:wrap;row-gap:12px;padding-block:14px 16px}
+  .seal{width:48px;height:48px}.seal b{font-size:22px}
+  .brand{flex:1 1 0}
+  .top h1{font-size:27px}
+  .top p{font-size:13.5px;line-height:1.5}
+  .top p.team{display:none}
+  .top-btn{order:2}
+  .ai-btn{order:3;flex:1 1 100%;margin-inline-start:0;padding:8px 13px}
+}
+.log .inner{padding-block:22px;gap:16px}
+.user{background:var(--user);color:#fff;border-radius:18px 18px 4px 18px;padding:10px 16px;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.say{font-size:16.5px}
+.bot>.say:first-child{max-width:60ch}
+.card,.ai-text,.plan{background:var(--paper);border:1px solid var(--line);border-radius:6px 6px 14px 14px;position:relative;box-shadow:0 1px 2px rgba(7,58,44,.06)}
+.card{border-top:3px solid var(--accent)}
+.card-h{padding:14px 16px 12px;border-bottom:1px dashed var(--line)}
+.card-h h2{font-size:20px;color:var(--ink)}
+.card-h .fr{font-size:13.5px}
+.stamp{border-width:2px;border-radius:4px;font-size:14px;padding:4px 10px;transform:rotate(-4deg);
+  box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--stamp);opacity:.92;letter-spacing:.2px}
+.rows{padding:4px 16px 10px}
+.row{grid-template-columns:96px 1fr;border-bottom:1px solid var(--accent-soft)}
+.row dt{color:var(--muted);font-weight:500;font-size:14px}
+.src{background:var(--accent-soft);font-size:14px;border-top:1px dashed var(--line)}
+.ai-text{border-top:3px solid var(--brass);padding:14px 16px}
+.ai-text strong{color:var(--ink)}
+.plan{border:1px solid var(--line);border-top:3px solid var(--accent)}
+.plan h3{background:none;color:var(--accent);font-family:var(--f-display);font-size:19px;padding:12px 16px 4px}
+.trace{background:transparent;border-inline-start:2px solid var(--brass);border-radius:0;padding:2px 12px;font-size:13.5px}
+.chips{gap:8px}
+.chip{background:var(--surface);border:1px solid var(--line);color:var(--ink);font-size:14.5px;padding:8px 14px;transition:border-color .15s,background .15s}
+.chip:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.acts .act{border-radius:999px;font-size:13.5px}
+.composer{background:transparent;border-top:0}
+.composer .inner{padding-block:10px 14px}
+.bar{align-items:stretch}
+.composer .bar{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:6px;box-shadow:0 6px 24px rgba(7,58,44,.10)}
+#q{border:0;background:transparent;padding:10px 6px;font-size:16.5px}
+#q:focus-visible{outline:none}
+.composer .bar:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),0 6px 24px rgba(7,58,44,.10)}
+.icon-btn{border:0;background:var(--accent-soft);border-radius:12px;width:44px;font-size:19px}
+.send{border-radius:12px;padding:0 20px;background:var(--accent);color:var(--accent-ink)}
+.fine{text-align:center;font-size:12.5px}
+.panel{background:var(--surface)}
+@media (prefers-reduced-motion: no-preference){
+  .msg{animation:arrive .22s ease-out both}
+  @keyframes arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+}
 </style>
 
 <div class="app" dir="rtl" lang="ar">
   <header class="top"><div class="inner">
-    <span class="seal" aria-hidden="true">د</span>
-    <div><h1>دليلي</h1><p>مساعد الإجراءات الإدارية بالدارجة · نموذج أولي، فريق 14</p></div>
+    <span class="seal" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="9" y="9" width="30" height="30" rx="2"/><rect x="9" y="9" width="30" height="30" rx="2" transform="rotate(45 24 24)"/></svg><b>د</b></span>
+    <div class="brand"><h1>دليلي</h1><p>مساعد الإجراءات الإدارية بالدارجة</p><p class="team">نموذج أولي، فريق 14</p></div>
     <button type="button" class="top-btn" id="adminBtn" aria-label="لوحة الإدارة" title="لوحة الإدارة">📊</button>
     <button type="button" class="ai-btn" id="aiBtn" aria-expanded="false" aria-controls="panel">تفعيل Gemini</button>
   </div></header>
