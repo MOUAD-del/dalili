@@ -386,6 +386,7 @@ Règles :
 - Si le citoyen décrit une situation (ex. carte perdue, voyage, emploi, première carte), déduis les démarches nécessaires et appelle build_action_plan.
 - Si rien ne correspond, appelle escalate_to_service et dis honnêtement que tu n'as pas d'information vérifiée.
 - Réponse finale courte : une phrase d'introduction, puis des points. Termine par le lien officiel quand il existe.
+- N'écris JAMAIS un lien qui ne vient pas d'un outil, et n'invente aucun site.
 - Si le message est un AUDIO : commence ta réponse par une ligne « 🗣️ فهمت: « … » » avec la transcription fidèle de la question, puis réponds normalement.
 - Si le message contient une IMAGE de document (convocation, formulaire, avis, reçu…) : dis quel type de document c'est, extrais les informations utiles (objet, date limite, lieu, montant), explique simplement ce que le citoyen doit faire, et utilise les outils pour relier le document à une démarche de la base. Ne recopie jamais en entier un numéro d'identité ou un numéro de dossier.`;
 
@@ -472,9 +473,12 @@ function planCard(pl){
   const chk=docs.length?`<div class="check"><h4>✅ الوثائق اللي خاصك تجمع</h4>${docs.map((d,i)=>`<label><input type="checkbox" id="ck${Date.now()}_${i}"><span>${esc(d)}</span></label>`).join("")}</div>`:"";
   return `<div class="plan"><h3>خطة العمل ديالك</h3><ol>${li}</ol>${chk}<div class="tot">💰 المصاريف المعروفة: <b>${pl.known_fees_total_dh} درهم</b>${pl.some_fees_unknown?' + مصاريف أخرى حسب الملف':''}</div></div>`+procActs(pl.steps.map(s=>s.id),pl);
 }
+const OFFICIAL=["watiqa.ma","cnie.ma","rokhas.ma","justice.gov.ma","idarati.ma","maroc.ma","dgsn.ma","gov.ma"];
+const okUrl=u=>{try{const h=new URL(u).hostname.replace(/^www\./,"");return u.startsWith("https://")&&OFFICIAL.some(d=>h===d||h.endsWith("."+d))}catch(e){return false}};
 function md(t){
+  t=String(t).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(m,label,u)=>okUrl(u)?u:label);
   const lines=esc(t).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>")
-    .replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/(https?:\/\/[^\s<)]+)/g,u=>okUrl(u.replace(/&amp;/g,"&"))?`<a href="${u}" target="_blank" rel="noopener">${u}</a>`:"")
     .split("\n");
   let h="",ul=false;
   for(const l of lines){
@@ -516,18 +520,38 @@ async function speak(text,btn){
     catch(e){if(e&&e.code==="not_granted")tts=null; if(e&&e.code==="viewer_stopped"){btn.textContent="🔊 سمع الجواب";return}}
   }
   btn.textContent="⏳ كنوجد الصوت…";
+  const isAr=(clean.match(/[\u0600-\u06FF]/g)||[]).length > (clean.match(/[A-Za-zÀ-ÿ]/g)||[]).length;
   if(apiKey&&!sample){
     try{
-      const r=await fetch("https://generativelanguage.googleapis.com/v1beta/interactions",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
-        body:JSON.stringify({model:"gemini-3.8-flash-tts",input:[{type:"user_input",content:[{type:"text",text:clean,annotations:[{type:"speech_metadata",style:"calm, warm, Moroccan Darija accent"}]}]}],response_format:{type:"audio"},generation_config:{speech_config:[{voice:"Kore"}]}})});
-      const j=await r.json(); const a=findAudio(j); if(!r.ok||!a) throw new Error("no audio");
-      const blob=/wav/.test(a.mt)?new Blob([Uint8Array.from(atob(a.data),c=>c.charCodeAt(0))],{type:"audio/wav"}):pcmWav(a.data);
+      const blob=await geminiTTS(clean,isAr);
       curAudio=new Audio(URL.createObjectURL(blob)); btn.textContent="🔊 كنقرا…"; curAudio.onended=()=>btn.textContent="🔊 سمع الجواب"; await curAudio.play(); return;
     }catch(e){}
   }
-  const v=speechSynthesis.getVoices().find(v=>/^ar/i.test(v.lang));
-  if(!v){btn.textContent="🔇 ما كاينش صوت عربي فهاد الجهاز";return}
+  const vs=window.speechSynthesis?speechSynthesis.getVoices():[];
+  const v=vs.find(v=>(isAr?/^ar/i:/^fr/i).test(v.lang))||(!isAr&&vs.find(v=>/^fr/i.test(v.lang)));
+  if(!v){btn.textContent=isAr?"🔇 ما كاينش صوت عربي فهاد الجهاز":"🔇 ما كاينش صوت فرنسي فهاد الجهاز";return}
   const u=new SpeechSynthesisUtterance(clean);u.voice=v;u.lang=v.lang;u.rate=.95;u.onend=()=>btn.textContent="🔊 سمع الجواب";btn.textContent="🔊 كنقرا…";speechSynthesis.speak(u);
+}
+const TTS_MODELS=["gemini-3.8-flash-lite-tts","gemini-3.8-flash-tts","gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts"];
+let ttsModel=null;
+async function geminiTTS(text,isAr){
+  const list=ttsModel?[ttsModel]:TTS_MODELS; let last;
+  for(const m of list){
+    const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),25000);
+    try{
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",signal:ctl.signal,
+        headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
+        body:JSON.stringify({contents:[{role:"user",parts:[{text:(isAr?"Say in a calm, warm voice with a Moroccan accent: ":"Say in a calm, warm voice: ")+text}]}],
+          generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Kore"}}}}})});
+      clearTimeout(tm);
+      const j=await r.json().catch(()=>({})); const a=findAudio(j);
+      if(!r.ok||!a){last=new Error("no audio "+r.status);continue}
+      ttsModel=m;
+      const raw=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+      return /wav/.test(a.mt)?new Blob([raw],{type:"audio/wav"}):/mpeg|mp3/.test(a.mt)?new Blob([raw],{type:"audio/mpeg"}):pcmWav(a.data);
+    }catch(e){clearTimeout(tm);last=e}
+  }
+  throw last||new Error("no tts");
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();
 
