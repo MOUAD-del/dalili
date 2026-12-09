@@ -290,7 +290,7 @@ const list=document.getElementById("list"), log=document.getElementById("log");
 function add(cls,html){const d=document.createElement("div");d.className="msg "+cls;d.innerHTML=html;list.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 const slow = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /* ---------- Agent IA (Gemini + outils) ---------- */
-const MODELS=["gemini-3.8-flash","gemini-3.7-flash","gemini-flash-latest","gemini-3.6-flash","gemini-3.5-flash","gemini-2.5-flash"];
+const MODELS=["gemini-3.6-flash","gemini-3.5-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-2.5-flash","gemini-3.7-flash","gemini-3.8-flash","gemini-flash-latest"];
 let goodModels=null;
 function errDz(e){const m=String(e&&e.message||""),s=e&&e.status;
   if(/Failed to fetch|Load failed|NetworkError|network/i.test(m)&&!s) return "ما كاينش اتصال بالإنترنت، ولا المتصفح منع الطلب";
@@ -302,14 +302,34 @@ function errDz(e){const m=String(e&&e.message||""),s=e&&e.status;
   if(s>=500) return "Gemini عندو مشكل دابا، عاود من بعد شوية";
   if(s===400) return "Gemini رفض الطلب: "+m.slice(0,120);
   return m||"خطأ غير معروف";}
+async function pingModel(m,key){
+  const t=Date.now(), ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),15000);
+  try{
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:"POST",signal:ctl.signal,
+      headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({contents:[{role:"user",parts:[{text:"Réponds seulement: ok"}]}],generationConfig:{maxOutputTokens:30}})});
+    clearTimeout(tm);
+    if(!r.ok){const j=await r.json().catch(()=>({}));const e=new Error(j.error&&j.error.message||("HTTP "+r.status));e.status=r.status;throw e}
+    return {m,ms:Date.now()-t};
+  }catch(e){clearTimeout(tm);if(e&&e.name==="AbortError"){const x=new Error("timeout");x.status=408;throw x}throw e}
+}
+async function pickFastest(key,list){
+  const ok=[], errs=[];
+  const all=list.map(m=>pingModel(m,key).then(v=>{ok.push(v);return v},e=>{errs.push(e);throw e}));
+  Promise.allSettled(all).then(()=>{if(ok.length){const order=ok.sort((a,b)=>a.ms-b.ms).map(x=>x.m);if(apiKey===key)goodModels=order;try{localStorage.setItem("dalili_models",JSON.stringify(order))}catch(e){}}});
+  try{
+    const first=await Promise.any(all);
+    return [first,...list.filter(m=>m!==first.m).map(m=>({m,ms:0}))];
+  }catch(e){throw errs.find(x=>x&&x.status&&x.status!==408&&x.status!==404)||errs[0]||new Error("timeout")}
+}
 async function discoverModels(key){
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",{headers:{"x-goog-api-key":key}});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const e=new Error(j.error&&j.error.message||("HTTP "+r.status));e.status=r.status;throw e}
   const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>String(m.name).replace(/^models\//,""));
   const pref=MODELS.filter(m=>names.includes(m));
-  const rest=names.filter(n=>/flash/.test(n)&&!/(tts|image|live|audio|lite|transcribe|omni|embed|preview|exp)/.test(n)&&!pref.includes(n)).sort().reverse();
-  const list=[...pref,...rest].slice(0,5);
+  const rest=names.filter(n=>/flash/.test(n)&&!/(tts|image|live|audio|transcribe|omni|embed|preview|exp|robotics)/.test(n)&&!pref.includes(n)).sort().reverse();
+  const list=[...pref,...rest].slice(0,6);
   if(!list.length){const e=new Error("no model");e.status=404;throw e}
   return list;
 }
@@ -373,7 +393,7 @@ let lastPlan=null;
 let thinkOK=true;
 async function callModel(model){
   const gen={temperature:0.2,maxOutputTokens:4096}; if(thinkOK) gen.thinkingConfig={thinkingLevel:"low"};
-  const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),20000);
+  const ctl=new AbortController(); const tm=setTimeout(()=>ctl.abort(),25000);
   let r,j;
   try{
     r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:"POST",signal:ctl.signal,
@@ -420,11 +440,11 @@ async function runAgent(userParts,onStep){
   let model=null; const t0=Date.now();
   try{
     for(let turn=0;turn<6;turn++){
-      if(Date.now()-t0>45000){const x=new Error("timeout");x.status=408;throw x}
+      if(Date.now()-t0>55000){const x=new Error("timeout");x.status=408;throw x}
       let content;
       if(!model){
         let err;
-        for(const m of (goodModels&&goodModels.length?goodModels:MODELS).slice(0,3)){if(Date.now()-t0>45000)break;try{content=await callModel(m);model=m;break}catch(e){err=e;if(![404,408,429,500,503].includes(e.status))throw e}}
+        for(const m of (goodModels&&goodModels.length?goodModels:MODELS).slice(0,3)){if(Date.now()-t0>55000)break;try{content=await callModel(m);model=m;break}catch(e){err=e;if(e.status===408&&goodModels){goodModels=goodModels.filter(x=>x!==m).concat(m)}if(![404,408,429,500,503].includes(e.status))throw e}}
         if(!content) throw err||new Error("Gemini indisponible");
       } else content=await callModel(model);
       content.role="model"; history.push(content);
@@ -701,9 +721,10 @@ document.getElementById("saveKey").addEventListener("click",async()=>{
   panel.hidden=true;
   const t=add("bot",`<span class="typing">كنجرب المفتاح…</span>`);
   try{
-    goodModels=await discoverModels(k);
+    t.innerHTML=`<span class="typing">كنجرب الموديلات باش نختار الأسرع…</span>`;
+    const fast=await pickFastest(k,await discoverModels(k)); goodModels=fast.map(x=>x.m);
     apiKey=k;try{localStorage.setItem("dalili_key",k)}catch(e){}syncAi();
-    t.innerHTML=`<p class="say">✅ المفتاح خدام، وتفعل الوكيل الذكي (${esc(goodModels[0])}). دابا تقدر توصف ليا الحالة ديالك بكلامك، مثلا: «ضاعت ليا لاكارط وبغيت نخدم».</p>`;
+    t.innerHTML=`<p class="say">✅ المفتاح خدام، وتفعل الوكيل الذكي (${esc(goodModels[0])}، جاوب فـ ${(fast[0].ms/1000).toFixed(1)} ث). دابا تقدر توصف ليا الحالة ديالك بكلامك، مثلا: «ضاعت ليا لاكارط وبغيت نخدم».</p>`;
   }catch(e){
     const bad=e&&(e.status===400||e.status===401||e.status===403);
     if(!bad){apiKey=k;try{localStorage.setItem("dalili_key",k)}catch(x){}syncAi()}
@@ -711,7 +732,8 @@ document.getElementById("saveKey").addEventListener("click",async()=>{
   }
   log.scrollTop=log.scrollHeight;
 });
-if(apiKey&&!sample) discoverModels(apiKey).then(l=>{goodModels=l}).catch(()=>{});
+try{const sm=JSON.parse(localStorage.getItem("dalili_models")||"null");if(Array.isArray(sm)&&sm.length)goodModels=sm}catch(e){}
+if(apiKey&&!sample) discoverModels(apiKey).then(l=>pickFastest(apiKey,l)).then(f=>{goodModels=f.map(x=>x.m)}).catch(()=>{});
 document.getElementById("delKey").addEventListener("click",()=>{apiKey="";keyIn.value="";try{localStorage.removeItem("dalili_key")}catch(e){}panel.hidden=true;syncAi();add("bot",`<p class="say">تحيد المفتاح. رجعت للقاعدة المحلية.</p>`)});
 syncAi();
 document.getElementById("f").addEventListener("submit",e=>{e.preventDefault();const i=document.getElementById("q");ask(i.value);i.value=""});
